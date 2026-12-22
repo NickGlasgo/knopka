@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#3a251b">
+<title>Кнопка</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Кнопка">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="in">
+    <b class="n" id="n">0</b>
+    <div class="sub"><span id="nsub">сегодня</span><span id="last"></span></div>
+    <button class="gear" id="gear" aria-label="Настройка" aria-expanded="false"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
+  </div>
+  <p class="state" id="state" role="status"></p>
+</header>
+
+<main>
+  <section class="card" id="setup" hidden>
+    <h2>Настройка телефона</h2>
+    <ul class="checks">
+      <li id="c-api">GitHub: проверяю…</li>
+      <li id="c-off">Работа без связи: проверяю…</li>
+      <li id="c-mem">Память телефона: проверяю…</li>
+    </ul>
+    <p class="mut" id="tab" hidden>Сейчас открыто во вкладке браузера. Сначала вынеси страницу на главный экран («Поделиться» или меню браузера, «На экран Домой»), открой её оттуда и ключ вводи уже там.</p>
+    <div id="keyed" hidden>
+      <p>Ключ введён, записи уходят в закрытый репозиторий <b id="reponow"></b>.</p>
+      <button class="plain" id="forget">Стереть ключ с этого телефона</button>
+    </div>
+    <form id="keyform" autocomplete="off">
+      <label>Как назвать этот телефон<input id="devname" maxlength="30" placeholder="Рабочий"></label>
+      <label>Закрытый репозиторий для записей<input id="repo" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+      <label>Ключ GitHub<input id="key" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…"></label>
+      <button class="main" id="savekey">Проверить и сохранить</button>
+      <p class="msg" id="keymsg" role="alert"></p>
+      <p class="mut"><a id="mkkey" target="_blank" rel="noopener noreferrer">Создать ключ на GitHub</a>: в разделе Repository access выбери Only select repositories и там только <b id="reponame"></b>, внизу нажми Generate token и скопируй его сюда.</p>
+    </form>
+    <p class="mut">Версия <span id="ver"></span>, телефон <span id="devid"></span></p>
+  </section>
+
+  <section class="card" id="edit" hidden>
+    <div class="top"><h2 id="etitle"></h2><button class="plain" id="done">Готово</button></div>
+    <div class="grid" id="ereasons"></div>
+    <div class="score" id="escores"></div>
+    <div class="row" id="ekinds"></div>
+    <div class="row"><label class="time">Время<input type="time" id="etime"></label><button class="plain" id="edel">Удалить</button></div>
+  </section>
+
+  <section>
+    <div class="top"><h2>Сегодня</h2><button class="plain" id="missed" aria-expanded="false">Забыл отметить</button></div>
+    <form class="row" id="missedform" hidden><label class="time">Когда<input type="time" id="mtime" required></label><button class="main">Добавить</button></form>
+    <ul class="list" id="today"></ul>
+  </section>
+  <details id="yday"><summary id="ysum">Вчера</summary><ul class="list" id="ylist"></ul></details>
+</main>
+
+<div class="bar" id="bar"></div>
+<p class="toast" id="toast" role="status"></p>
+<script src="app.js"></script>
+</body>
+</html>
