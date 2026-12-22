@@ -265,6 +265,7 @@ test("сутки с 5:00: пропущенная в 4:30 и в 23:10 попад�
   const { ctx, page } = await phone({ at: "2026-12-22T07:00:00+03:00" });
   for (const v of ["04:30", "23:10", "06:15"]) {
     await page.click("#missed"); await page.fill("#mtime", v); await page.click("#missedform button");
+    if (v === "23:10") await page.click("#mask button");
   }
   const got = await page.evaluate(() => Object.values(JSON.parse(localStorage["knopka.rows"])).map(r => [r.day, r.t]).sort((a, b) => a[1] - b[1]));
   assert.deepEqual(got, [
@@ -272,10 +273,53 @@ test("сутки с 5:00: пропущенная в 4:30 и в 23:10 попад�
     ["2026-12-21", Date.parse("2026-12-22T04:30:00+03:00")],
     ["2026-12-22", Date.parse("2026-12-22T06:15:00+03:00")]
   ]);
-  assert.equal(await page.textContent("#ysum"), "Вчера: 2");
+  assert.equal(await page.textContent("#ysum"), "Вчера, 21.12: 2");
   // перенос времени в другие сутки не оставляет дубля
   await page.click("#today button"); await page.fill("#etime", "22:00"); await page.dispatchEvent("#etime", "change");
-  assert.equal(await page.textContent("#ysum"), "Вчера: 3");
+  assert.equal(await page.textContent("#n"), "1"); // пока не подтвердил, запись на месте
+  await page.click("#eask button");
+  assert.equal(await page.textContent("#ysum"), "Вчера, 21.12: 3");
   assert.equal(await page.textContent("#n"), "0");
+  await ctx.close();
+});
+
+test("«Забыл отметить» со временем из будущего спрашивает, а не пишет молча во вчера", async () => {
+  const { ctx, page } = await phone({ at: "2026-12-22T10:41:20+03:00" });
+  const count = () => page.evaluate(() => Object.keys(JSON.parse(localStorage["knopka.rows"] || "{}")).length);
+  await page.click("#missed"); await page.fill("#mtime", "10:48"); await page.click("#missedform button");
+  assert.match(await page.textContent("#mask"), /10:48 сегодня ещё не наступило.*вчера, 21\.12/);
+  assert.equal(await count(), 0);
+  await page.fill("#mtime", "09:48");
+  assert.equal(await page.textContent("#mask"), "");
+  await page.click("#missedform button");
+  assert.equal(await count(), 1);
+  assert.equal(await page.textContent("#n"), "1");
+  await ctx.close();
+});
+
+test("ночью 23:10 относится к идущим суткам без вопроса, а 03:00 при 02:10 спрашивает", async () => {
+  const { ctx, page } = await phone({ at: "2026-12-23T02:10:00+03:00" });
+  await page.click("#missed"); await page.fill("#mtime", "23:10"); await page.click("#missedform button");
+  assert.equal(await page.textContent("#n"), "1");
+  assert.equal(await page.textContent("#nsub"), "за 22.12");
+  assert.equal(await page.textContent("#tsum"), "За 22.12, сутки до 5:00");
+  await page.click("#missed"); await page.fill("#mtime", "03:00"); await page.click("#missedform button");
+  assert.match(await page.textContent("#mask"), /03:00 сегодня ещё не наступило/);
+  await ctx.close();
+});
+
+test("«Вчера» считает записи всех источников, Neo отдельно, и без связи тоже", async () => {
+  const row = (id, day, time, kind) => ({ id, day, t: Date.parse(`${day}T${time}:00+03:00`), kind, reason: null, score: null, u: 1 });
+  git.files.set("log/2026-12-22/chat.json", JSON.stringify({ name: "Из чата", rows: [row("a", "2026-12-22", "06:00", "cig"), row("b", "2026-12-22", "06:40", "cig"), row("c", "2026-12-22", "08:00", "neo"), { ...row("d", "2026-12-22", "09:00", "cig"), del: true }] }));
+  const { ctx, page } = await phone({ at: "2026-12-23T07:00:00+03:00" });
+  await giveKey(page);
+  await page.waitForFunction(() => document.getElementById("ysum").textContent === "Вчера, 22.12: 2, ещё Neo: 1");
+  await smoke(page);
+  await state(page, /Всё отправлено/);
+  assert.equal(await page.textContent("#n"), "1");
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await ctx.setOffline(true);
+  await page.reload();
+  assert.equal(await page.textContent("#ysum"), "Вчера, 22.12: 2, ещё Neo: 1");
   await ctx.close();
 });

@@ -54,11 +54,13 @@
     <div class="score" id="escores"></div>
     <div class="row" id="ekinds"></div>
     <div class="row"><label class="time">Время<input type="time" id="etime"></label><button class="plain" id="edel">Удалить</button></div>
+    <div class="ask" id="eask" role="alert"></div>
   </section>
 
   <section>
-    <div class="top"><h2>Сегодня</h2><button class="plain" id="missed" aria-expanded="false">Забыл отметить</button></div>
+    <div class="top"><h2 id="tsum">Сегодня</h2><button class="plain" id="missed" aria-expanded="false">Забыл отметить</button></div>
     <form class="row" id="missedform" hidden><label class="time">Когда<input type="time" id="mtime" required></label><button class="main">Добавить</button></form>
+    <div class="ask" id="mask" role="alert"></div>
     <ul class="list" id="today"></ul>
   </section>
   <details id="yday"><summary id="ysum">Вчера</summary><ul class="list" id="ylist"></ul></details>

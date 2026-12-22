@@ -1,7 +1,7 @@
 "use strict";
 (() => {
 // При любой правке файлов страницы поднять VERSION здесь и в sw.js.
-const VERSION = "2";
+const VERSION = "3";
 const API = "https://api.github.com";
 const DAY_START = 5;            // сутки дневника идут с 5:00 до 5:00
 const KEEP_DAYS = 7;            // сколько дней держать в телефоне уже отправленное
@@ -18,6 +18,9 @@ const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, "0");
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const dayOf = t => ymd(new Date(t - DAY_START * 3600e3));
+const dm = day => day.split("-").reverse().slice(0, 2).join(".");
+const today = () => dayOf(Date.now());
+const yesterday = () => dayOf(Date.now() - 864e5);
 const hm = t => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const rnd = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -160,24 +163,28 @@ async function sync() {
 // Уточнения (повод, оценка) копим чуть-чуть, чтобы не слать каждое касание отдельно.
 const syncSoon = () => { clearTimeout(editTimer); editTimer = setTimeout(sync, 1500); };
 
-// Забрать сегодняшнее с других телефонов и свои правки, сделанные в репозитории.
+// Забрать записи за сегодня и вчера с других телефонов и свои правки, сделанные в репозитории.
+async function pullDay(day, old) {
+  const dir = await call("GET", `/contents/log/${day}`), fresh = {};
+  const files = dir.status === 200 && Array.isArray(dir.json) ? dir.json.filter(f => f.name.endsWith(".json")) : [];
+  for (const f of files) {
+    const path = `log/${day}/${f.name}`;
+    if (f.name === dev.id + ".json") {
+      if (store.get("sha", {})[path] === f.sha) continue;
+      const got = await getFile(path);
+      if (got) { mergeOwn(got.data.rows); setSha(path, got.sha); }
+    } else if (old[f.name] && old[f.name].sha === f.sha) fresh[f.name] = old[f.name];
+    else { const got = await getFile(path); if (got) fresh[f.name] = { sha: got.sha, name: got.data.name, rows: (got.data.rows || []).filter(validRow) }; }
+  }
+  return fresh;
+}
 async function pull() {
   if (!store.get("access")) return;
-  const day = dayOf(Date.now());
+  const old = store.get("foreign", {}), days = [today(), yesterday()];
   try {
-    const dir = await call("GET", `/contents/log/${day}`);
-    const files = dir.status === 200 && Array.isArray(dir.json) ? dir.json.filter(f => f.name.endsWith(".json")) : [];
-    const old = store.get("others", {}), fresh = {};
-    for (const f of files) {
-      const own = f.name === dev.id + ".json", path = `log/${day}/${f.name}`;
-      if (own) {
-        if (store.get("sha", {})[path] === f.sha) continue;
-        const got = await getFile(path);
-        if (got) { mergeOwn(got.data.rows); setSha(path, got.sha); }
-      } else if (old.day === day && old.files && old.files[f.name] && old.files[f.name].sha === f.sha) fresh[f.name] = old.files[f.name];
-      else { const got = await getFile(path); if (got) fresh[f.name] = { sha: got.sha, name: got.data.name, rows: (got.data.rows || []).filter(validRow) }; }
-    }
-    store.set("others", { day, files: fresh });
+    const fresh = {};
+    for (const d of days) fresh[d] = await pullDay(d, old[d] || {});
+    store.set("foreign", fresh);
   } catch (e) { if (e.code === "key" || e.code === "access") trouble = e.code; }
   paint();
 }
@@ -186,8 +193,7 @@ async function pull() {
 let open = null, toastTimer = null;
 
 const visible = day => {
-  const o = store.get("others", {});
-  const foreign = o.day === day ? Object.values(o.files || {}).flatMap(f => f.rows.map(r => ({ ...r, foreign: f.name || "другой телефон" }))) : [];
+  const foreign = Object.values(store.get("foreign", {})[day] || {}).flatMap(f => f.rows.map(r => ({ ...r, foreign: f.name || "другой телефон" })));
   const own = rows();
   return [...Object.values(own).filter(r => r.day === day), ...foreign.filter(r => !own[r.id])].filter(r => !r.del).sort((a, b) => b.t - a.t);
 };
@@ -215,15 +221,20 @@ function line(r) {
 }
 const fill = (ul, list) => ul.replaceChildren(...(list.length ? list.map(line) : [el("li", { className: "empty", textContent: "Пока пусто" })]));
 
+const neoCount = list => list.filter(r => r.kind === "neo").length;
+const plusNeo = list => neoCount(list) ? `, ещё Neo: ${neoCount(list)}` : "";
+
 function paint() {
-  const now = Date.now(), day = dayOf(now), list = visible(day), neo = list.filter(r => r.kind === "neo").length;
-  $("n").textContent = list.length - neo;
-  $("nsub").textContent = neo ? `сегодня, ещё Neo: ${neo}` : "сегодня";
+  const day = today(), prev = yesterday(), list = visible(day);
+  const night = new Date().getHours() < DAY_START; // после полуночи идут ещё прошлые сутки: пишем дату вместо «сегодня»
+  $("n").textContent = list.length - neoCount(list);
+  $("nsub").textContent = (night ? `за ${dm(day)}` : "сегодня") + plusNeo(list);
+  $("tsum").textContent = night ? `За ${dm(day)}, сутки до ${DAY_START}:00` : `Сегодня, ${dm(day)}`;
   $("last").textContent = list.length ? `последняя в ${hm(list[0].t)}, ${ago(list[0].t)}` : "";
   fill($("today"), list);
-  const y = visible(dayOf(now - 864e5));
+  const y = visible(prev);
   $("yday").hidden = !y.length;
-  $("ysum").textContent = `Вчера: ${y.length}`;
+  $("ysum").textContent = `${night ? "За" : "Вчера,"} ${dm(prev)}: ${y.length - neoCount(y)}${plusNeo(y)}`;
   fill($("ylist"), y);
 
   const n = waitingCount(), access = store.get("access");
@@ -257,7 +268,8 @@ function show(id) {
   chips($("ereasons"), REASONS, "", r.reason, reason => upd({ reason }));
   chips($("escores"), SCORES.map((s, i) => [i + 1, i + 1, s]), "", r.score, score => upd({ score }));
   chips($("ekinds"), KINDS.map(([k, , name]) => [k, name]), "pick", r.kind, kind => kind && upd({ kind }));
-  $("etime").value = hm(r.t);
+  if ($("etime").value !== hm(r.t)) $("etime").value = hm(r.t);
+  $("eask").replaceChildren();
   $("edel").removeAttribute("data-arm");
   $("edel").textContent = "Удалить";
 }
@@ -269,12 +281,22 @@ function moment(value, day) {
   if (t > Date.now()) t = new Date(y, mo - 1, d - (h < DAY_START ? 0 : 1), h, m).getTime();
   return t;
 }
-const saidDay = t => dayOf(t) === dayOf(Date.now()) ? "" : ", за вчера";
+const saidDay = t => dayOf(t) === today() ? "" : `, сутки за ${dm(dayOf(t))}`;
 
-function retime(id, value) {
+// Такое время сегодня ещё не наступило: либо это вчерашняя, либо промах в барабане. Молча не решаем, спрашиваем.
+const notYet = t => dayOf(t) !== today() && ymd(new Date(t)) !== ymd(new Date());
+function ask(box, t, yes) {
+  const ok = el("button", { type: "button", className: "main", textContent: "Да, вчера" });
+  ok.addEventListener("click", () => { box.replaceChildren(); yes(); });
+  box.replaceChildren(el("span", { textContent: `${hm(t)} сегодня ещё не наступило. Это было вчера, ${dm(ymd(new Date(t)))}? Если нет, поправь время.` }), ok);
+}
+
+function retime(id, value, sure) {
   const r = rows()[id];
+  $("eask").replaceChildren();
   if (!r || !value || value === hm(r.t)) return;
   const t = moment(value, r.day), day = dayOf(t);
+  if (day !== r.day && notYet(t) && !sure) return ask($("eask"), t, () => retime(id, value, true));
   if (day === r.day) change(id, { t });
   else { // другие сутки лежат в другом файле: старую запись удаляем, новую заводим там
     const n = add(r.kind, t);
@@ -310,18 +332,25 @@ $("missed").addEventListener("click", () => {
   const f = $("missedform");
   f.hidden = !f.hidden;
   $("missed").setAttribute("aria-expanded", String(!f.hidden));
+  $("mask").replaceChildren();
   if (!f.hidden) $("mtime").focus();
 });
-$("missedform").addEventListener("submit", e => {
-  e.preventDefault();
-  const t = moment($("mtime").value, dayOf(Date.now())), r = add("cig", t);
+function addMissed(t) {
+  const r = add("cig", t);
   if (!r) return;
   $("missedform").hidden = true;
   $("missed").setAttribute("aria-expanded", "false");
   $("mtime").value = "";
   toast(`Записал ${hm(t)}${saidDay(t)}`);
   show(r.id); paint(); sync();
+}
+$("missedform").addEventListener("submit", e => {
+  e.preventDefault();
+  const t = moment($("mtime").value, today());
+  if (notYet(t)) ask($("mask"), t, () => addMissed(t));
+  else addMissed(t);
 });
+$("mtime").addEventListener("input", () => $("mask").replaceChildren());
 
 /* настройка */
 const mark = (id, ok, text) => { $(id).textContent = text; $(id).dataset.ok = ok ? "1" : "0"; };
@@ -400,6 +429,7 @@ $("forget").addEventListener("click", () => { store.del("access"); trouble = nul
 /* ---------- запуск ---------- */
 $("ver").textContent = VERSION;
 $("devid").textContent = dev.id;
+store.del("others"); // так до версии 3 назывались записи с других телефонов
 forgetOld();
 paint();
 {
