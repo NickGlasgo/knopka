@@ -1,6 +1,6 @@
 "use strict";
 // При любой правке файлов страницы поднять VERSION здесь и в app.js: иначе телефоны останутся на старой копии.
-const VERSION = "1";
+const VERSION = "2";
 const CACHE = "knopka-" + VERSION;
 const FILES = ["./", "app.js", "style.css", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 

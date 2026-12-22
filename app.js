@@ -1,7 +1,7 @@
 "use strict";
 (() => {
 // При любой правке файлов страницы поднять VERSION здесь и в sw.js.
-const VERSION = "1";
+const VERSION = "2";
 const API = "https://api.github.com";
 const DAY_START = 5;            // сутки дневника идут с 5:00 до 5:00
 const KEEP_DAYS = 7;            // сколько дней держать в телефоне уже отправленное
@@ -175,7 +175,7 @@ async function pull() {
         const got = await getFile(path);
         if (got) { mergeOwn(got.data.rows); setSha(path, got.sha); }
       } else if (old.day === day && old.files && old.files[f.name] && old.files[f.name].sha === f.sha) fresh[f.name] = old.files[f.name];
-      else { const got = await getFile(path); if (got) fresh[f.name] = { sha: got.sha, rows: (got.data.rows || []).filter(validRow) }; }
+      else { const got = await getFile(path); if (got) fresh[f.name] = { sha: got.sha, name: got.data.name, rows: (got.data.rows || []).filter(validRow) }; }
     }
     store.set("others", { day, files: fresh });
   } catch (e) { if (e.code === "key" || e.code === "access") trouble = e.code; }
@@ -187,7 +187,7 @@ let open = null, toastTimer = null;
 
 const visible = day => {
   const o = store.get("others", {});
-  const foreign = o.day === day ? Object.values(o.files || {}).flatMap(f => f.rows.map(r => ({ ...r, foreign: true }))) : [];
+  const foreign = o.day === day ? Object.values(o.files || {}).flatMap(f => f.rows.map(r => ({ ...r, foreign: f.name || "другой телефон" }))) : [];
   const own = rows();
   return [...Object.values(own).filter(r => r.day === day), ...foreign.filter(r => !own[r.id])].filter(r => !r.del).sort((a, b) => b.t - a.t);
 };
@@ -208,7 +208,7 @@ function ago(t) {
 function line(r) {
   const label = el("span", {}, r.reason ? REASON_NAME[r.reason] || r.reason : "Повод не указан");
   if (r.kind === "neo") label.append(el("span", { className: "tag", textContent: "Neo" }));
-  if (r.foreign) label.append(el("span", { className: "tag", textContent: "другой телефон" }));
+  if (r.foreign) label.append(el("span", { className: "tag", textContent: r.foreign }));
   const box = el(r.foreign ? "div" : "button", { className: r.foreign ? "other" : "" }, el("span", { className: "t", textContent: hm(r.t) }), label, el("span", { className: "s", textContent: r.score || "·" }));
   if (!r.foreign) box.addEventListener("click", () => { show(r.id); $("edit").scrollIntoView({ block: "nearest" }); });
   return el("li", {}, box);
@@ -332,7 +332,7 @@ async function check() {
   const probe = store.set("probe", 1) && store.get("probe") === 1;
   store.del("probe");
   mark("c-mem", probe, probe ? "Память телефона: записи сохраняются" : "Память телефона: закрыта, записи пропадут");
-  if (!("serviceWorker" in navigator)) return mark("c-off", false, "Работа без связи: этот браузер не умеет");
+  if (!("serviceWorker" in navigator)) return mark("c-off", false, "Работа без связи: здесь не будет. Похоже, страница открыта внутри другого приложения, открой её в Safari или Chrome");
   const ready = await Promise.race([navigator.serviceWorker.ready.then(() => true), wait(10000)]);
   mark("c-off", ready, ready ? "Работа без связи: готова" : "Работа без связи: не включилась, открой страницу ещё раз");
 }

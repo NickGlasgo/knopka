@@ -201,6 +201,7 @@ test("два телефона пишут в разные файлы и видя�
   assert.equal(logs().length, 2);
   await a.page.reload();
   await a.page.waitForFunction(() => document.getElementById("n").textContent === "2");
+  assert.match(await a.page.textContent("#today"), /Личный/);
   await a.ctx.close(); await b.ctx.close();
 });
 
