@@ -323,3 +323,48 @@ test("«Вчера» считает записи всех источников, 
   assert.equal(await page.textContent("#ysum"), "Вчера, 22.12: 2, ещё Neo: 1");
   await ctx.close();
 });
+
+test("«следующая не раньше»: первые две свободны, потом полтора часа, Neo в счёт, в 22:00 подсказка кончается", async () => {
+  const { ctx, page } = await phone({ at: "2027-01-02T10:47:10+03:00" });
+  const next = () => page.textContent("#next"), skip = t => page.clock.fastForward(t);
+  await smoke(page);
+  assert.equal(await next(), "");
+  await skip("11:00");
+  await smoke(page);
+  assert.equal(await next(), "следующая не раньше 12:28");
+  await skip("01:29:30");
+  assert.equal(await next(), "следующая не раньше 12:28"); // 12:27:40
+  await skip("01:00");
+  assert.equal(await next(), "промежуток выдержан");
+  await page.click("#bar button:nth-child(2)");
+  assert.equal(await next(), "следующая не раньше 13:58");
+  await skip("08:30:00"); // 20:58
+  await smoke(page);
+  assert.equal(await next(), "следующая не раньше 22:00");
+  await skip("01:03:00");
+  assert.equal(await next(), "");
+  await ctx.close();
+});
+
+test("«следующая не раньше» до дня начала не показывается", async () => {
+  const { ctx, page } = await phone({ at: "2027-01-01T19:00:00+03:00" });
+  for (let i = 0; i < 3; i++) { await smoke(page); await page.clock.fastForward("20:00"); }
+  assert.equal(await page.textContent("#n"), "3");
+  assert.equal(await page.textContent("#next"), "");
+  await ctx.close();
+});
+
+test("«следующая не раньше» молчит утром до 8:00 и не учитывает удалённую", async () => {
+  const { ctx, page } = await phone({ at: "2027-01-04T07:05:00+03:00" });
+  const next = () => page.textContent("#next");
+  await smoke(page);
+  await page.clock.fastForward("28:00");
+  await smoke(page);
+  assert.equal(await next(), "");
+  await page.clock.fastForward("34:00"); // 8:07
+  await smoke(page);
+  assert.equal(await next(), "следующая не раньше 09:37");
+  await page.click("#edel"); await page.click("#edel");
+  assert.equal(await next(), "следующая не раньше 09:03");
+  await ctx.close();
+});
