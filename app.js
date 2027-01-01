@@ -1,12 +1,13 @@
 "use strict";
 (() => {
 // При любой правке файлов страницы поднять VERSION здесь и в sw.js.
-const VERSION = "3";
+const VERSION = "4";
 const API = "https://api.github.com";
 const DAY_START = 5;            // сутки дневника идут с 5:00 до 5:00
 const KEEP_DAYS = 7;            // сколько дней держать в телефоне уже отправленное
 const EDIT_WINDOW = 15 * 60e3;  // столько после нажатия запись сама открыта для уточнения
 const DOUBLE_TAP = 3000;        // второе нажатие в этом окне считаем случайным
+const GAP = { since: "2027-01-02", min: 90, from: 8, to: 22, free: 2 }; // с дня since днём не чаще раза в min минут; до from, после to и первые free за сутки (кофе) свободны
 
 const KINDS = [["cig", "Закурил", "Сигарета"], ["neo", "Neo", "Neo"]];
 const REASONS = [["morning", "Утро, кофе"], ["food", "После еды"], ["work", "Работа, перерыв"], ["nerves", "Нервы"], ["bored", "Скука, ожидание"], ["company", "За компанию"], ["drink", "Застолье"], ["bed", "Перед сном"], ["auto", "Просто так"]];
@@ -211,6 +212,14 @@ function ago(t) {
   return m < 60 ? `${m} мин назад` : `${Math.floor(m / 60)} ч ${m % 60} мин назад`;
 }
 
+// Ближайшее время по правилу промежутка или null, если сейчас оно не действует. Neo считается наравне с сигаретой.
+function nextAt(list) {
+  const now = new Date(), h = now.getHours();
+  if (today() < GAP.since || h < GAP.from || h >= GAP.to || list.length < GAP.free) return null;
+  const last = Math.floor(list[0].t / 60e3) * 60e3; // по минутам, как на экране
+  return Math.min(last + GAP.min * 60e3, new Date(now).setHours(GAP.to, 0, 0, 0));
+}
+
 function line(r) {
   const label = el("span", {}, r.reason ? REASON_NAME[r.reason] || r.reason : "Повод не указан");
   if (r.kind === "neo") label.append(el("span", { className: "tag", textContent: "Neo" }));
@@ -231,6 +240,8 @@ function paint() {
   $("nsub").textContent = (night ? `за ${dm(day)}` : "сегодня") + plusNeo(list);
   $("tsum").textContent = night ? `За ${dm(day)}, сутки до ${DAY_START}:00` : `Сегодня, ${dm(day)}`;
   $("last").textContent = list.length ? `последняя в ${hm(list[0].t)}, ${ago(list[0].t)}` : "";
+  const next = nextAt(list);
+  $("next").textContent = next === null ? "" : Date.now() < next ? `следующая не раньше ${hm(next)}` : "промежуток выдержан";
   fill($("today"), list);
   const y = visible(prev);
   $("yday").hidden = !y.length;

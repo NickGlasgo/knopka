@@ -15,6 +15,8 @@ header{background:var(--band);color:var(--bandink);padding-top:env(safe-area-ins
 .n{font-size:56px;line-height:1;font-weight:700;color:#ff8a5c;font-variant-numeric:tabular-nums}
 .sub{flex:1;display:flex;flex-direction:column;font-size:15px}
 .sub span+span{opacity:.75;font-size:14px}
+.sub b{font-weight:600;color:#ffc9b3}
+.sub b:empty{display:none}
 .gear{background:none;width:48px;height:48px;display:grid;place-items:center;border-radius:12px;opacity:.85}
 .state{max-width:560px;margin:0 auto;padding:0 16px 12px;font-size:14px;opacity:.8}
 .state[data-warn]{opacity:1;color:#ffc9b3;font-weight:600}
